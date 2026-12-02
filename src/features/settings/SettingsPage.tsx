@@ -6,7 +6,7 @@ import { newId, nowIso } from '@/lib/id';
 import { cloudConfigured } from '@/sync/supabase';
 import { syncNow } from '@/sync/engine';
 import { useSyncStatus } from '@/sync/status';
-import { sendLoginCode, signOut, useSession, verifyLoginCode } from '@/auth/useSession';
+import { parseLoginLink, sendLoginCode, signOut, useSession, verifyLogin } from '@/auth/useSession';
 import { SyncBadge } from '@/components/SyncBadge';
 
 export function SettingsPage() {
@@ -94,7 +94,7 @@ function AccountCard() {
             });
           }}
         >
-          <p className="text-muted">Sign in to back up and sync. We'll email you a code.</p>
+          <p className="text-muted">Sign in to back up and sync. We'll email you a sign-in link.</p>
           <input
             className={inputCls}
             type="email"
@@ -106,7 +106,7 @@ function AccountCard() {
             required
           />
           <button className={primaryBtn} disabled={busy || !email.includes('@')}>
-            {busy ? 'Sending…' : 'Email me a code'}
+            {busy ? 'Sending…' : 'Email me a sign-in link'}
           </button>
         </form>
       ) : (
@@ -114,21 +114,44 @@ function AccountCard() {
           className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => verifyLoginCode(email, code));
+            void run(() => verifyLogin(email, code));
           }}
         >
           <p className="text-muted">
-            Enter the code from the email sent to <span className="text-white">{email}</span>.
+            We emailed <span className="text-white">{email}</span>.
           </p>
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
+            <li>
+              In Mail, <span className="text-white">press and hold</span> the sign-in link (don't tap it).
+            </li>
+            <li>
+              Choose <span className="text-white">Copy Link</span>.
+            </li>
+            <li>Come back here and paste it below.</li>
+          </ol>
+          <button
+            type="button"
+            className={`${secondaryBtn} w-full`}
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const text = await navigator.clipboard.readText();
+                setCode(text);
+                if (parseLoginLink(text)) await verifyLogin(email, text);
+                else throw new Error("That doesn't look like the sign-in link. Copy the link from the email and try again.");
+              })
+            }
+          >
+            Paste link and sign in
+          </button>
           <input
-            className={`${inputCls} text-center text-2xl tracking-[0.4em]`}
-            inputMode="numeric"
+            className={inputCls}
             autoComplete="one-time-code"
-            placeholder="••••••"
-            maxLength={10}
+            autoCapitalize="none"
+            autoCorrect="off"
+            placeholder="…or paste the link / code here"
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-            autoFocus
+            onChange={(e) => setCode(e.target.value.trim())}
           />
           <button className={primaryBtn} disabled={busy || code.length < 6}>
             {busy ? 'Checking…' : 'Sign in'}
