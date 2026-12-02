@@ -34,9 +34,9 @@ Neither needs a credit card.
    - Click **Run**. You should see "Success. No rows returned".
 4. **Set up login by email code:**
    - Left sidebar → **Authentication** → **Sign In / Providers** (on some layouts, **Providers** → **Email**). Make sure **Email** is enabled. If you see **Email OTP Length**, set it to **6**.
-   - You don't need to touch the email templates. The free plan doesn't allow editing them anyway. The default "Magic link" email has a **Sign in** link. In the app you **copy** that link (press and hold → Copy Link) and paste it into the app, rather than tapping it.
+   - You don't need to touch the email templates. The free plan doesn't allow editing them anyway. You'll tap the link in the default email. Safari opens and shows a **Copy sign-in key** button, and you paste that key into the app once.
 
-     *Why paste instead of tap?* On iPhone, an app on your home screen has its own storage, separate from Safari. Tapping the link would log in *Safari*, not your app.
+     *Why the extra step?* On iPhone, an app on your home screen has its own storage, separate from Safari, and email links always open in Safari. Don't press and hold the link: Mail's preview uses up the one-time link.
    - **Authentication** → **URL Configuration** → **Site URL**. Set it to `https://YOUR-GITHUB-USERNAME.github.io/gym-log/` and click **Save**.
 5. **Copy your two keys:**
    - Left sidebar → **Project Settings** (gear icon) → **API** (it may be called **Data API** or **API Keys**).
@@ -76,8 +76,8 @@ Every future update works the same way: I push the code, and about 2 minutes lat
 2. Tap the **Share** button (square with an arrow) → scroll → **Add to Home Screen** → **Add**.
 3. Open **Gym** from your home screen. It should open full screen, with no Safari bars.
 4. Go to **Settings** → enter your email → **Email me a sign-in link**.
-5. In the Mail app, **press and hold** the "Sign in" (or "Confirm your mail") link → **Copy Link**. Don't tap it.
-6. Go back to the Gym app → **Paste link and sign in**.
+5. In the Mail app, **tap** the link (just a normal tap). Safari opens → tap **Copy sign-in key**.
+6. Open **Gym** from your home screen → **Paste sign-in key**.
 
 ## Part 6 — Lock it to just you (important)
 

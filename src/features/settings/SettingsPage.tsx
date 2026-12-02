@@ -6,7 +6,7 @@ import { newId, nowIso } from '@/lib/id';
 import { cloudConfigured } from '@/sync/supabase';
 import { syncNow } from '@/sync/engine';
 import { useSyncStatus } from '@/sync/status';
-import { parseLoginLink, sendLoginCode, signOut, useSession, verifyLogin } from '@/auth/useSession';
+import { sendLoginLink, signInWithKey, signOut, useSession } from '@/auth/useSession';
 import { SyncBadge } from '@/components/SyncBadge';
 
 export function SettingsPage() {
@@ -89,7 +89,7 @@ function AccountCard() {
           onSubmit={(e) => {
             e.preventDefault();
             void run(async () => {
-              await sendLoginCode(email);
+              await sendLoginLink(email);
               setStep('code');
             });
           }}
@@ -114,47 +114,46 @@ function AccountCard() {
           className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => verifyLogin(email, code));
+            void run(() => signInWithKey(code));
           }}
         >
           <p className="text-muted">
             We emailed <span className="text-white">{email}</span>.
           </p>
-          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
+          <ol className="list-decimal space-y-1 pl-5 text-muted">
             <li>
-              In Mail, <span className="text-white">press and hold</span> the sign-in link (don't tap it).
+              Open the email and <span className="text-white">tap the link</span>. Safari opens.
             </li>
             <li>
-              Choose <span className="text-white">Copy Link</span>.
+              Tap <span className="text-white">Copy sign-in key</span>.
             </li>
-            <li>Come back here and paste it below.</li>
+            <li>Come back here and tap the button below.</li>
           </ol>
           <button
             type="button"
-            className={`${secondaryBtn} w-full`}
+            className={primaryBtn}
             disabled={busy}
             onClick={() =>
               void run(async () => {
-                const text = await navigator.clipboard.readText();
+                const text = (await navigator.clipboard.readText()).trim();
                 setCode(text);
-                if (parseLoginLink(text)) await verifyLogin(email, text);
-                else throw new Error("That doesn't look like the sign-in link. Copy the link from the email and try again.");
+                await signInWithKey(text);
               })
             }
           >
-            Paste link and sign in
+            {busy ? 'Signing in…' : 'Paste sign-in key'}
           </button>
           <input
             className={inputCls}
-            autoComplete="one-time-code"
             autoCapitalize="none"
             autoCorrect="off"
-            placeholder="…or paste the link / code here"
+            spellCheck={false}
+            placeholder="…or paste the key here"
             value={code}
             onChange={(e) => setCode(e.target.value.trim())}
           />
-          <button className={primaryBtn} disabled={busy || code.length < 6}>
-            {busy ? 'Checking…' : 'Sign in'}
+          <button className={secondaryBtn + ' w-full'} disabled={busy || code.length < 8}>
+            Sign in with typed key
           </button>
           <button type="button" className="w-full py-2 text-sm text-muted" onClick={() => setStep('email')}>
             Use a different email

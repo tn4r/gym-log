@@ -1,11 +1,16 @@
 /**
- * Login = email + one-time link (pasted, not tapped).
+ * Login = email magic link + a one-time "sign-in key" hand-off.
  *
- * Why paste instead of tapping the link: on iPhone, an app added to the home
- * screen has its own storage, separate from Safari. Tapping a link in the Mail
- * app logs *Safari* in, not the installed app. Copying the link and pasting it
- * into the app logs the installed app in. Still passwordless, still free.
- * (Supabase's free tier won't let us customise the email to include a code.)
+ * The iPhone problem: an app added to the home screen has its own storage,
+ * separate from Safari. Tapping the emailed link always opens Safari, so Safari
+ * gets the login, not the installed app. (Long-pressing the link to copy it
+ * doesn't work either: Mail's link preview loads the page and uses up the
+ * one-time link.)
+ *
+ * The fix: tap the link normally → Safari opens our page, which shows a
+ * "Copy sign-in key" button (the session's refresh token) → paste it into the
+ * installed app, which exchanges it for its own session. Safari never uses the
+ * key itself, so it stays valid for the app.
  */
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
@@ -28,44 +33,67 @@ export function useSession(): { session: Session | null; loading: boolean } {
   return { session, loading };
 }
 
-export async function sendLoginCode(email: string): Promise<void> {
+/** Where the emailed link sends you back to: this app's home page. */
+const appUrl = () => `${window.location.origin}${import.meta.env.BASE_URL}`;
+
+export async function sendLoginLink(email: string): Promise<void> {
   if (!supabase) throw new Error('Cloud is not set up yet');
-  const { error } = await supabase.auth.signInWithOtp({ email: email.trim().toLowerCase() });
+  const { error } = await supabase.auth.signInWithOtp({
+    email: email.trim().toLowerCase(),
+    options: { emailRedirectTo: appUrl() },
+  });
   if (error) throw new Error(error.message);
 }
 
-type LinkType = 'magiclink' | 'signup' | 'invite' | 'recovery' | 'email_change' | 'email';
+/* ---------- Arriving from the email link (runs in Safari) ---------- */
 
-/** Pull the one-time token out of a pasted "Sign in" / "Confirm" link from the email. */
-export function parseLoginLink(input: string): { tokenHash: string; type: LinkType } | null {
-  const match = input.match(/https?:\/\/\S+/);
-  if (!match) return null;
-  try {
-    const url = new URL(match[0]);
-    const tokenHash = url.searchParams.get('token') ?? url.searchParams.get('token_hash');
-    const type = (url.searchParams.get('type') ?? 'magiclink') as LinkType;
-    return tokenHash ? { tokenHash, type } : null;
-  } catch {
-    return null;
-  }
+export interface AuthRedirect {
+  refreshToken?: string;
+  accessToken?: string;
+  error?: string;
 }
+
+let captured: AuthRedirect | null = null;
 
 /**
- * Accepts either the copied link from the email (default Supabase emails) or a
- * numeric code (if the email template ever includes one).
- * The link is never opened, so the session lands in this app, not in Safari.
+ * Must run before the router starts: the link lands on "#access_token=…",
+ * which the hash router would otherwise treat as a page and throw away.
  */
-export async function verifyLogin(email: string, input: string): Promise<void> {
-  if (!supabase) throw new Error('Cloud is not set up yet');
-  const link = parseLoginLink(input);
-  const { error } = link
-    ? await supabase.auth.verifyOtp({ token_hash: link.tokenHash, type: link.type })
-    : await supabase.auth.verifyOtp({
-        email: email.trim().toLowerCase(),
-        token: input.replace(/\D/g, ''),
-        type: 'email',
-      });
+export function captureAuthRedirect(): void {
+  const hash = window.location.hash.replace(/^#\/?/, '');
+  if (!/(^|&)(access_token|error_description|error)=/.test(hash)) return;
+  const p = new URLSearchParams(hash);
+  captured = p.get('refresh_token')
+    ? { refreshToken: p.get('refresh_token')!, accessToken: p.get('access_token') ?? undefined }
+    : { error: (p.get('error_description') ?? p.get('error') ?? 'Sign-in failed').replace(/\+/g, ' ') };
+  window.history.replaceState(null, '', `${window.location.pathname}#/signed-in`);
+}
+
+export const getAuthRedirect = (): AuthRedirect | null => captured;
+
+/** True when running as the installed home-screen app. */
+export const isStandalone = (): boolean =>
+  window.matchMedia('(display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+/** Use the captured login right here (desktop browsers, Android, or "stay in Safari"). */
+export async function applyRedirectHere(r: AuthRedirect): Promise<void> {
+  if (!supabase || !r.refreshToken || !r.accessToken) throw new Error('Nothing to sign in with');
+  const { error } = await supabase.auth.setSession({ access_token: r.accessToken, refresh_token: r.refreshToken });
   if (error) throw new Error(error.message);
+}
+
+/* ---------- In the installed app ---------- */
+
+/** Paste the sign-in key copied from Safari. */
+export async function signInWithKey(key: string): Promise<void> {
+  if (!supabase) throw new Error('Cloud is not set up yet');
+  const token = key.trim();
+  if (!/^\S{8,}$/.test(token) || token.includes('://')) {
+    throw new Error("That isn't a sign-in key. Tap the link in the email, then tap “Copy sign-in key” in Safari.");
+  }
+  const { error } = await supabase.auth.refreshSession({ refresh_token: token });
+  if (error) throw new Error(`${error.message}. Request a new email and try again.`);
 }
 
 export async function signOut(): Promise<void> {
