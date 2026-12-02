@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.env.*.local
+.env.local
+*.log
+PLAN.md
+.claude/settings.local.json
+*.tsbuildinfo
